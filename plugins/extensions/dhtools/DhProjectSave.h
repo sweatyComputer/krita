@@ -19,8 +19,8 @@ class QLineEdit;
  * Saving into the DH Project Manager folder layout:
  *
  *   <Personal Projects>/<Project>/NN_Krita/Scenes/<name>_vNN.kra
- *   <Personal Projects>/Illustrations/<Project>/NN_Krita/Scenes/...
- *   <Personal Projects>/Illustrations/Studies/02_Krita/Scenes/20261205.kra
+ *   <Personal Projects>/Illustrations/02_Krita/<name>_vNN.kra   (loose project, no Scenes)
+ *   <Personal Projects>/Illustrations/02_Krita/20261205.kra     (studies, mixed in)
  *
  * Same rules as the desktop pykrita port (dh_krita_tools/project_save.py) and the
  * desktop PM: module folders match ignoring the "NN_" prefix and case, versions
@@ -29,7 +29,7 @@ class QLineEdit;
 namespace DhProjectSave {
 
 struct Project {
-    QString label;  // "Fat Demon" or "Illustrations / Cipher Souls"
+    QString label;  // folder name
     QString dir;
 };
 

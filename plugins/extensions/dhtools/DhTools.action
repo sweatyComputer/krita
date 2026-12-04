@@ -134,7 +134,7 @@
      <Action name="dh_save_study">
        <icon></icon>
        <text>Save as Study</text>
-       <whatsThis>Saves as Illustrations/Studies/02_Krita/Scenes/YYYYMMDD.kra (a second study the same day gets _02).</whatsThis>
+       <whatsThis>Saves as Illustrations/02_Krita/YYYYMMDD.kra (a second study the same day gets _02).</whatsThis>
        <toolTip>Save as today's dated study</toolTip>
        <iconText>Save Study</iconText>
        <activationFlags>1</activationFlags>

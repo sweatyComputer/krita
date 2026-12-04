@@ -113,15 +113,6 @@ QList<Project> listProjects(const QString &root)
     const QFileInfoList kids = r.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Time);
     for (const QFileInfo &fi : kids) {
         if (!isProjectDir(fi.fileName())) continue;
-        if (normalize(fi.fileName()).startsWith("illustration")) {
-            // Illustrations is a folder of projects of its own.
-            const QFileInfoList subs = QDir(fi.absoluteFilePath()).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Time);
-            for (const QFileInfo &s : subs) {
-                if (!isProjectDir(s.fileName())) continue;
-                out << Project{fi.fileName() + " / " + s.fileName(), s.absoluteFilePath()};
-            }
-            continue;
-        }
         out << Project{fi.fileName(), fi.absoluteFilePath()};
     }
     return out;
@@ -153,11 +144,9 @@ QString kritaFolder(const QString &projectDir, bool create)
     }
     const QString scenes = childDir(module, "Scenes");
     if (!scenes.isEmpty()) return scenes;
-    // An existing Krita folder without Scenes: files live directly in it, keep that.
-    const QStringList kras = QDir(module).entryList(QStringList() << "*.kra" << "*.krz", QDir::Files);
-    if (!kras.isEmpty()) return module;
-    if (create) QDir().mkpath(module + "/Scenes");
-    return module + "/Scenes";
+    // An existing Krita folder without Scenes (e.g. Illustrations' loose 02_Krita):
+    // files live directly in it.
+    return module;
 }
 
 void splitVersion(const QString &stem, QString *base, int *version, int *width)
@@ -212,15 +201,16 @@ QString nextVersionPath(const QString &folder, const QString &base)
 
 QString studyPath(const QString &root, const QString &currentPath)
 {
+    // Studies live loose in the Illustrations project's Krita folder, mixed with sketches.
     QString illus;
     const QStringList kids = QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
     for (const QString &k : kids) {
         if (normalize(k).startsWith("illustration")) { illus = QDir(root).filePath(k); break; }
     }
     if (illus.isEmpty()) illus = QDir(root).filePath("Illustrations");
-    QString studies = childDir(illus, "Studies");
-    if (studies.isEmpty()) studies = QDir(illus).filePath("Studies");
-    const QString folder = kritaFolder(studies, true);
+    QString folder = moduleDir(illus, "krita");
+    if (folder.isEmpty()) folder = QDir(illus).filePath(newModuleName(illus));  // flat, no Scenes
+    QDir().mkpath(folder);
 
     const QString today = QDate::currentDate().toString("yyyyMMdd");
     // Already working on one of today's studies: keep saving that one.
