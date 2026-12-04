@@ -5,6 +5,7 @@
  */
 
 #include "DhTools.h"
+#include "DhProjectSave.h"
 #include "DhNodeUtils.h"
 #include "DhLayerCycle.h"
 #include "DhRadialMenu.h"
@@ -13,7 +14,12 @@
 #include <QAction>
 #include <QCursor>
 #include <QDesktopServices>
+#include <QDir>
 #include <QFileInfo>
+#include <QInputDialog>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <kis_config.h>
 #include <QUrl>
 
 #include <klocalizedstring.h>
@@ -65,6 +71,12 @@ DhTools::DhTools(QObject *parent, const QVariantList &)
             this, SLOT(slotShowRadialMenu()));
     connect(createAction("dh_open_current_dir"), SIGNAL(triggered()),
             this, SLOT(slotOpenCurrentDirectory()));
+    connect(createAction("dh_save_to_project"), SIGNAL(triggered()),
+            this, SLOT(slotSaveToProject()));
+    connect(createAction("dh_save_study"), SIGNAL(triggered()),
+            this, SLOT(slotSaveStudy()));
+    connect(createAction("dh_save_incremental"), SIGNAL(triggered()),
+            this, SLOT(slotSaveIncremental()));
 
     m_actionToggleCycle = createAction("dh_toggle_layer_cycle");
     m_actionToggleCycle->setCheckable(true);
@@ -298,6 +310,101 @@ void DhTools::slotOpenCurrentDirectory()
         view->showFloatingMessage(i18n("Could not open %1", directory), QIcon());
     }
 #endif
+}
+
+// ---------------------------------------------------------------- project saving
+
+bool DhTools::ensureFileAccess()
+{
+    if (DhProjectSave::hasFileAccess()) return true;
+    const auto answer = QMessageBox::question(
+        viewManager()->mainWindow(), i18n("Projects folder"),
+        i18n("To save straight into your Personal Projects folder, Krita needs \"All files access\".\n\n"
+             "Open the setting now? Turn it on, come back, and save again."));
+    if (answer == QMessageBox::Yes) DhProjectSave::requestFileAccess();
+    return false;
+}
+
+QString DhTools::ensureProjectsRoot()
+{
+    QString root = DhProjectSave::projectsRoot();
+    if (!root.isEmpty()) return root;
+    bool ok = false;
+    root = QInputDialog::getText(viewManager()->mainWindow(), i18n("Projects folder"),
+                                 i18n("Couldn't find a \"Personal Projects\" folder. Where is it?"),
+                                 QLineEdit::Normal, "/storage/", &ok).trimmed();
+    if (!ok || root.isEmpty()) return QString();
+    if (!QFileInfo(root).isDir()) {
+        viewManager()->showFloatingMessage(i18n("Not a folder: %1", root), QIcon());
+        return QString();
+    }
+    DhProjectSave::setProjectsRoot(root);
+    return root;
+}
+
+bool DhTools::saveDocumentTo(const QString &path)
+{
+    KisViewManager *view = viewManager();
+    KisDocument *doc = view ? view->document() : nullptr;
+    if (!doc || path.isEmpty()) return false;
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    const QString oldPath = doc->path();
+    doc->setFileBatchMode(true);
+    const bool ok = doc->saveAs(path, "application/x-krita", true);
+    doc->setFileBatchMode(false);
+    if (ok) {
+        KisPart::instance()->queueAddRecentURLToAllMainWindowsOnFileSaved(
+            QUrl::fromLocalFile(path), oldPath.startsWith("content://") ? QUrl() : QUrl::fromLocalFile(oldPath));
+        view->showFloatingMessage(i18n("Saved %1", QFileInfo(path).fileName()), QIcon(), 3000);
+    } else {
+        view->showFloatingMessage(i18n("Could not save %1", path), QIcon(), 6000);
+    }
+    return ok;
+}
+
+void DhTools::slotSaveToProject()
+{
+    KisViewManager *view = viewManager();
+    if (!view || !view->document()) return;
+    if (!ensureFileAccess()) return;
+    const QString root = ensureProjectsRoot();
+    if (root.isEmpty()) return;
+
+    DhSaveToProjectDialog dlg(root, DhProjectSave::localPath(view->document()->path()), view->mainWindow());
+    if (dlg.exec() != QDialog::Accepted || dlg.targetPath().isEmpty()) return;
+    DhProjectSave::kritaFolder(dlg.projectDir(), true);  // create NN_Krita/Scenes if new
+    if (saveDocumentTo(dlg.targetPath())) {
+        KisConfig cfg(false);
+        cfg.writeEntry<QString>("dh_last_project", dlg.projectDir());
+    }
+}
+
+void DhTools::slotSaveStudy()
+{
+    KisViewManager *view = viewManager();
+    if (!view || !view->document()) return;
+    if (!ensureFileAccess()) return;
+    const QString root = ensureProjectsRoot();
+    if (root.isEmpty()) return;
+    saveDocumentTo(DhProjectSave::studyPath(root, DhProjectSave::localPath(view->document()->path())));
+}
+
+void DhTools::slotSaveIncremental()
+{
+    KisViewManager *view = viewManager();
+    if (!view || !view->document()) return;
+    const QString docPath = view->document()->path();
+    if (docPath.isEmpty()) {
+        view->showFloatingMessage(i18n("Save it to a project (or as a study) first"), QIcon());
+        return;
+    }
+    const QString local = DhProjectSave::localPath(docPath);
+    if (local.isEmpty()) {
+        view->showFloatingMessage(i18n("Can't version this file in place. Use Save to Project once, then this works."), QIcon(), 6000);
+        return;
+    }
+    if (!ensureFileAccess()) return;
+    saveDocumentTo(DhProjectSave::incrementPath(local));
 }
 
 #include "DhTools.moc"

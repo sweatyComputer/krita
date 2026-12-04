@@ -42,9 +42,15 @@ private Q_SLOTS:
     void slotLayerCycleDisarmed();
     void slotShowRadialMenu();
     void slotOpenCurrentDirectory();
+    void slotSaveToProject();
+    void slotSaveStudy();
+    void slotSaveIncremental();
 
 private:
     void insertFilterLayer(const QString &layerName, const QString &filterId);
+    bool ensureFileAccess();
+    QString ensureProjectsRoot();
+    bool saveDocumentTo(const QString &path);
 
     QPointer<KisAction> m_actionToggleCycle;
     DhLayerCycle *m_layerCycle{nullptr};

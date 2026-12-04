@@ -15,6 +15,10 @@
             <Action name="dh_thirds_guides"/>
             <Separator/>
             <Action name="dh_open_current_dir"/>
+            <Separator/>
+            <Action name="dh_save_to_project"/>
+            <Action name="dh_save_study"/>
+            <Action name="dh_save_incremental"/>
         </Menu>
     </Menu>
 </MenuBar>

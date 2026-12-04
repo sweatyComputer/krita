@@ -1,5 +1,6 @@
 set(kritadhtools_SOURCES
     DhTools.cpp
+    DhProjectSave.cpp
     DhNodeUtils.cpp
     DhLayerCycle.cpp
     DhRadialConfig.cpp
@@ -17,6 +18,9 @@ qt_add_resources(kritadhtools_SOURCES
 
 kis_add_library(kritadhtools MODULE ${kritadhtools_SOURCES})
 target_link_libraries(kritadhtools kritaui)
+if (ANDROID)
+    target_link_libraries(kritadhtools Qt${QT_MAJOR_VERSION}::AndroidExtras)
+endif()
 install(TARGETS kritadhtools DESTINATION ${KRITA_PLUGIN_INSTALL_DIR})
 
 install(FILES dhtools.xmlgui DESTINATION ${KDE_INSTALL_DATADIR}/kritaplugins)

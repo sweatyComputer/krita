@@ -119,5 +119,41 @@
        <isCheckable>false</isCheckable>
        <statusTip></statusTip>
      </Action>
+     <Action name="dh_save_to_project">
+       <icon></icon>
+       <text>Save to Project...</text>
+       <whatsThis>Pick a project and a name; saves as NN_Krita/Scenes/name_vNN.kra with the next version number.</whatsThis>
+       <toolTip>Save into a project with the next version</toolTip>
+       <iconText>Save to Project</iconText>
+       <activationFlags>1</activationFlags>
+       <activationConditions>0</activationConditions>
+       <shortcut></shortcut>
+       <isCheckable>false</isCheckable>
+       <statusTip></statusTip>
+     </Action>
+     <Action name="dh_save_study">
+       <icon></icon>
+       <text>Save as Study</text>
+       <whatsThis>Saves as Illustrations/Studies/02_Krita/Scenes/YYYYMMDD.kra (a second study the same day gets _02).</whatsThis>
+       <toolTip>Save as today's dated study</toolTip>
+       <iconText>Save Study</iconText>
+       <activationFlags>1</activationFlags>
+       <activationConditions>0</activationConditions>
+       <shortcut></shortcut>
+       <isCheckable>false</isCheckable>
+       <statusTip></statusTip>
+     </Action>
+     <Action name="dh_save_incremental">
+       <icon></icon>
+       <text>Save Incremental (_vNN)</text>
+       <whatsThis>Saves the next _vNN version next to the current file.</whatsThis>
+       <toolTip>Save the next version</toolTip>
+       <iconText>Save Incremental</iconText>
+       <activationFlags>1</activationFlags>
+       <activationConditions>0</activationConditions>
+       <shortcut></shortcut>
+       <isCheckable>false</isCheckable>
+       <statusTip></statusTip>
+     </Action>
   </Actions>
 </ActionCollection>
