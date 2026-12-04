@@ -20,7 +20,7 @@ class QLineEdit;
  *
  *   <Personal Projects>/<Project>/NN_Krita/Scenes/<name>_vNN.kra
  *   <Personal Projects>/Illustrations/02_Krita/<name>_vNN.kra   (loose project, no Scenes)
- *   <Personal Projects>/Illustrations/02_Krita/20261205.kra     (studies, mixed in)
+ *   <Personal Projects>/Illustrations/02_Krita/2026-12-05.kra   (studies, mixed in)
  *
  * Same rules as the desktop pykrita port (dh_krita_tools/project_save.py) and the
  * desktop PM: module folders match ignoring the "NN_" prefix and case, versions

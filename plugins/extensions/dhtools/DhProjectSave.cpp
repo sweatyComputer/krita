@@ -212,7 +212,7 @@ QString studyPath(const QString &root, const QString &currentPath)
     if (folder.isEmpty()) folder = QDir(illus).filePath(newModuleName(illus));  // flat, no Scenes
     QDir().mkpath(folder);
 
-    const QString today = QDate::currentDate().toString("yyyyMMdd");
+    const QString today = QDate::currentDate().toString("yyyy-MM-dd");
     // Already working on one of today's studies: keep saving that one.
     const QFileInfo cur(currentPath);
     if (!currentPath.isEmpty() && cur.absolutePath() == QFileInfo(folder).absoluteFilePath()
