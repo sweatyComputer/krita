@@ -65,22 +65,88 @@ static QString moduleDir(const QString &projectDir, const QString &module)
     return QString();
 }
 
-static QStringList storageVolumes()
+QList<Volume> volumes()
 {
-    QStringList out;
+    QList<Volume> out;
 #ifdef Q_OS_ANDROID
-    // SD cards first (/storage/XXXX-XXXX), then internal storage.
+    // Ask Android's StorageManager (what DroidPM does): an app can't list /storage
+    // itself on current Android, so the SD card was never found that way.
+    if (QtAndroid::androidSdkVersion() >= 30) {
+        QAndroidJniEnvironment env;
+        QAndroidJniObject ctx = QtAndroid::androidContext();
+        QAndroidJniObject svc = QAndroidJniObject::getStaticObjectField(
+            "android/content/Context", "STORAGE_SERVICE", "Ljava/lang/String;");
+        QAndroidJniObject sm = ctx.isValid() && svc.isValid()
+            ? ctx.callObjectMethod("getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", svc.object<jstring>())
+            : QAndroidJniObject();
+        QAndroidJniObject list = sm.isValid() ? sm.callObjectMethod("getStorageVolumes", "()Ljava/util/List;") : QAndroidJniObject();
+        const int n = list.isValid() ? list.callMethod<jint>("size") : 0;
+        QList<Volume> removable, internal;
+        for (int i = 0; i < n; ++i) {
+            QAndroidJniObject v = list.callObjectMethod("get", "(I)Ljava/lang/Object;", i);
+            if (!v.isValid()) continue;
+            if (v.callObjectMethod("getState", "()Ljava/lang/String;").toString() != "mounted") continue;
+            QAndroidJniObject dir = v.callObjectMethod("getDirectory", "()Ljava/io/File;");
+            if (!dir.isValid()) continue;
+            Volume vol;
+            vol.path = dir.callObjectMethod("getAbsolutePath", "()Ljava/lang/String;").toString();
+            vol.label = v.callObjectMethod("getDescription", "(Landroid/content/Context;)Ljava/lang/String;",
+                                           ctx.object()).toString();
+            if (vol.path.isEmpty()) continue;
+            (v.callMethod<jboolean>("isRemovable") ? removable : internal) << vol;
+        }
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        out << removable << internal;
+    }
+    // fallback: whatever /storage shows, then internal storage
+    QSet<QString> seen;
+    for (const Volume &v : out) seen.insert(v.path);
     const QStringList kids = QDir("/storage").entryList(QDir::Dirs | QDir::NoDotAndDotDot);
     for (const QString &k : kids) {
-        if (k == "self" || k == "emulated") continue;
-        out << QDir("/storage").filePath(k);
+        const QString p = QDir("/storage").filePath(k);
+        if (k == "self" || k == "emulated" || seen.contains(p)) continue;
+        out << Volume {k, p};
+        seen.insert(p);
     }
-    out << "/storage/emulated/0";
+    if (!seen.contains("/storage/emulated/0")) out << Volume {QStringLiteral("Internal storage"), QStringLiteral("/storage/emulated/0")};
 #else
-    out << QDir::homePath();
-    for (const QFileInfo &d : QDir::drives()) out << d.absolutePath();
+    out << Volume {QStringLiteral("Home"), QDir::homePath()};
+    for (const QFileInfo &d : QDir::drives()) out << Volume {d.absolutePath(), d.absolutePath()};
 #endif
     return out;
+}
+
+QString findOnVolume(const QString &volumePath)
+{
+    return childDir(volumePath, PERSONAL);
+}
+
+QString resolveFolder(const QString &input)
+{
+    QString clean = localPath(input.trimmed());
+    if (clean.isEmpty()) clean = input.trimmed();
+    while (clean.size() > 1 && clean.endsWith('/')) clean.chop(1);
+    if (QFileInfo(clean).isDir()) return clean;
+    // same folder, but the real name has stray spaces / different case
+    const QFileInfo fi(clean);
+    const QString near = childDir(fi.path(), fi.fileName());
+    if (!near.isEmpty()) return near;
+    // what file managers show: "/SD card/Personal Projects", "Internal storage/..."
+    QString bare = clean;
+    while (bare.startsWith('/')) bare.remove(0, 1);
+    for (const Volume &v : volumes()) {
+        if (v.label.isEmpty()) continue;
+        if (bare.compare(v.label, Qt::CaseInsensitive) == 0) return v.path;
+        if (bare.startsWith(v.label + "/", Qt::CaseInsensitive)) {
+            const QString rest = bare.mid(v.label.size() + 1);
+            const QString direct = QDir(v.path).filePath(rest);
+            if (QFileInfo(direct).isDir()) return direct;
+            const QFileInfo rf(direct);
+            const QString fuzzy = childDir(rf.path(), rf.fileName());
+            if (!fuzzy.isEmpty()) return fuzzy;
+        }
+    }
+    return QString();
 }
 
 QString projectsRoot()
@@ -88,8 +154,8 @@ QString projectsRoot()
     KisConfig cfg(true);
     const QString saved = cfg.readEntry<QString>(ROOT_KEY, QString());
     if (!saved.isEmpty() && QFileInfo(saved).isDir()) return saved;
-    for (const QString &vol : storageVolumes()) {
-        const QString found = childDir(vol, PERSONAL);
+    for (const Volume &vol : volumes()) {
+        const QString found = childDir(vol.path, PERSONAL);
         if (!found.isEmpty()) return found;
     }
     return QString();
@@ -245,9 +311,16 @@ QString localPath(const QString &docPath)
 {
     if (!docPath.startsWith("content://")) return docPath;
     // content://com.android.externalstorage.documents/[tree/...]/document/<volume>:<relative path>
-    const int at = docPath.lastIndexOf("/document/");
-    if (at < 0 || !docPath.contains("com.android.externalstorage.documents")) return QString();
-    const QString id = QUrl::fromPercentEncoding(docPath.mid(at + 10).toUtf8());
+    // or, from a folder picker, .../tree/<volume>:<relative path>
+    if (!docPath.contains("com.android.externalstorage.documents")) return QString();
+    int at = docPath.lastIndexOf("/document/");
+    int skip = 10;
+    if (at < 0) {
+        at = docPath.lastIndexOf("/tree/");
+        skip = 6;
+    }
+    if (at < 0) return QString();
+    const QString id = QUrl::fromPercentEncoding(docPath.mid(at + skip).toUtf8());
     const int colon = id.indexOf(':');
     if (colon < 0) return QString();
     const QString volume = id.left(colon);

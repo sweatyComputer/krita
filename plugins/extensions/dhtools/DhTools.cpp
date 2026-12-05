@@ -17,6 +17,11 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QInputDialog>
+#include <QDialog>
+#include <QLabel>
+#include <QPushButton>
+#include <QVBoxLayout>
+#include <KoFileDialog.h>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <kis_config.h>
@@ -329,17 +334,47 @@ QString DhTools::ensureProjectsRoot()
 {
     QString root = DhProjectSave::projectsRoot();
     if (!root.isEmpty()) return root;
-    bool ok = false;
-    root = QInputDialog::getText(viewManager()->mainWindow(), i18n("Projects folder"),
-                                 i18n("Couldn't find a \"Personal Projects\" folder. Where is it?"),
-                                 QLineEdit::Normal, "/storage/", &ok).trimmed();
-    if (!ok || root.isEmpty()) return QString();
-    if (!QFileInfo(root).isDir()) {
-        viewManager()->showFloatingMessage(i18n("Not a folder: %1", root), QIcon());
+
+    // Not found automatically: one tap per storage volume, or browse for it.
+    QWidget *parent = viewManager()->mainWindow();
+    QDialog dlg(parent);
+    dlg.setWindowTitle(i18n("Projects folder"));
+    QVBoxLayout *v = new QVBoxLayout(&dlg);
+    QLabel *msg = new QLabel(i18n("Couldn't find your \"Personal Projects\" folder. Where is it?"), &dlg);
+    msg->setWordWrap(true);
+    v->addWidget(msg);
+    QString picked;
+    for (const DhProjectSave::Volume &vol : DhProjectSave::volumes()) {
+        const QString found = DhProjectSave::findOnVolume(vol.path);
+        QPushButton *b = new QPushButton(found.isEmpty() ? i18n("%1: no Personal Projects here", vol.label)
+                                                         : i18n("%1 → %2", vol.label, QFileInfo(found).fileName()), &dlg);
+        b->setMinimumHeight(40);
+        b->setEnabled(!found.isEmpty());
+        connect(b, &QPushButton::clicked, &dlg, [&dlg, &picked, found]() { picked = found; dlg.accept(); });
+        v->addWidget(b);
+    }
+    QPushButton *browse = new QPushButton(i18n("Browse…"), &dlg);
+    browse->setMinimumHeight(40);
+    connect(browse, &QPushButton::clicked, &dlg, [&dlg, &picked]() {
+        KoFileDialog fd(&dlg, KoFileDialog::OpenDirectory, "DhProjectsRoot");
+        fd.setCaption(i18n("Pick your Personal Projects folder"));
+        const QString chosen = fd.filename();
+        if (chosen.isEmpty()) return;
+        picked = DhProjectSave::resolveFolder(chosen);
+        if (picked.isEmpty()) picked = QStringLiteral("!") + chosen;  // couldn't map it to a real folder
+        dlg.accept();
+    });
+    v->addWidget(browse);
+    QPushButton *cancel = new QPushButton(i18n("Cancel"), &dlg);
+    connect(cancel, &QPushButton::clicked, &dlg, &QDialog::reject);
+    v->addWidget(cancel);
+    if (dlg.exec() != QDialog::Accepted || picked.isEmpty()) return QString();
+    if (picked.startsWith('!')) {
+        viewManager()->showFloatingMessage(i18n("Can't use that folder from here: %1", picked.mid(1)), QIcon());
         return QString();
     }
-    DhProjectSave::setProjectsRoot(root);
-    return root;
+    DhProjectSave::setProjectsRoot(picked);
+    return picked;
 }
 
 bool DhTools::saveDocumentTo(const QString &path)

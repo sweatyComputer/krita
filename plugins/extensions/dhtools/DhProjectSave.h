@@ -33,6 +33,22 @@ struct Project {
     QString dir;
 };
 
+struct Volume {
+    QString label;  // what the system calls it: "SD card", "Internal storage"
+    QString path;   // its real mount, e.g. /storage/1234-ABCD
+};
+
+/** Mounted storage volumes, SD cards first. */
+QList<Volume> volumes();
+/** "Personal Projects" (any case / stray spaces) at a volume's root, or "". */
+QString findOnVolume(const QString &volumePath);
+/**
+ * Turn what the user picked or typed into a real folder: real paths, SAF
+ * content:// folder URIs and file-manager style "/SD card/Personal Projects".
+ * "" if it isn't a folder.
+ */
+QString resolveFolder(const QString &input);
+
 /** Saved root, else a "Personal Projects" folder found on any storage volume. */
 QString projectsRoot();
 void setProjectsRoot(const QString &root);
