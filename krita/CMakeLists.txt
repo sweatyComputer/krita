@@ -126,7 +126,7 @@ endif()
 # make a change that applies to all systems, remove any conditions. The version
 # you specify should always be one higher than any version number you see here,
 # no matter what you're doing. Do not re-use versions.
-set(KRITA5_XMLGUI_VERSION 545)
+set(KRITA5_XMLGUI_VERSION 546)  # DH: bumped for the DH menu entries
 
 # After updating the version number properly, put the new hash that the CMake
 # error lists as the "actual hash" here.

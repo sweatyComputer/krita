@@ -13,6 +13,10 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Separator/>
       <Action name="file_save"/>
       <Action name="file_save_as"/>
+      <!-- DH (dhtools plugin): save into the Personal Projects layout -->
+      <Action name="dh_save_to_project"/>
+      <Action name="dh_save_study"/>
+      <Action name="dh_save_incremental"/>
       <Action name="file_reload_file"/>
       <Separator/>
       <Action name="file_sessions"/>
@@ -380,6 +384,26 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
     <Menu name="tools">
       <text>&amp;Tools</text>
       <Menu name="scripts" icon="scripts"><text>Scripts</text></Menu>
+      <!-- DH (dhtools plugin). Plugin .xmlgui files are not merged into the
+           menus, so its entries have to live here. -->
+      <Menu name="DhTools"><text>DH Tools</text>
+        <Action name="dh_show_radial_menu"/>
+        <Separator/>
+        <Action name="dh_hide_selected"/>
+        <Action name="dh_layer_above"/>
+        <Action name="dh_layer_below"/>
+        <Action name="dh_toggle_layer_cycle"/>
+        <Separator/>
+        <Action name="dh_add_levels_layer"/>
+        <Action name="dh_add_hsv_layer"/>
+        <Action name="dh_thirds_guides"/>
+        <Separator/>
+        <Action name="dh_open_current_dir"/>
+        <Separator/>
+        <Action name="dh_save_to_project"/>
+        <Action name="dh_save_study"/>
+        <Action name="dh_save_incremental"/>
+      </Menu>
     </Menu>
     <Menu name="settings">
       <text>Setti&amp;ngs</text>
