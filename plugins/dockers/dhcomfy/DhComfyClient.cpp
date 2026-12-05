@@ -172,8 +172,17 @@ void Job::queuePrompt()
     const QJsonObject body {{"prompt", m_prompt}, {"client_id", m_client->clientId()},
                             {"extra_data", QJsonObject {{"preview_method", "auto"}}}};
     m_client->postJson(QStringLiteral("/prompt"), body, [this](const Reply &r) {
-        if (!m_running) return;
         const QJsonObject o = r.json().object();
+        if (!m_running) {
+            // cancelled while the queue request was in flight: the server still
+            // queued it, so take it back out or it runs as an orphan
+            const QString orphan = o.value("prompt_id").toString();
+            if (!orphan.isEmpty()) {
+                m_client->postJson(QStringLiteral("/queue"), QJsonObject {{"delete", QJsonArray {orphan}}}, nullptr);
+                m_client->postJson(QStringLiteral("/interrupt"), QJsonObject {{"prompt_id", orphan}}, nullptr);
+            }
+            return;
+        }
         if (!r.ok() || o.contains("error")) {
             fail(o.isEmpty() ? QStringLiteral("Couldn't queue the workflow: %1").arg(r.error) : describePromptError(o));
             return;
@@ -207,20 +216,34 @@ void Job::poll()
             m_client->get(QStringLiteral("/queue"), QUrlQuery(), [this, secs](const Reply &q) {
                 if (!m_running || !q.ok()) return;
                 const QJsonObject qo = q.json().object();
+                const QJsonArray runningItems = qo.value("queue_running").toArray();
+                const QJsonArray pendingItems = qo.value("queue_pending").toArray();
                 bool running = false;
-                for (const QJsonValue &item : qo.value("queue_running").toArray()) {
+                for (const QJsonValue &item : runningItems) {
                     if (item.toArray().at(1).toString() == m_promptId) running = true;
                 }
-                int ahead = 0;
-                if (!running) {
-                    for (const QJsonValue &item : qo.value("queue_pending").toArray()) {
-                        if (item.toArray().at(1).toString() == m_promptId) break;
-                        ahead++;
-                    }
-                    ahead += qo.value("queue_running").toArray().size();
+                if (running) {
+                    Q_EMIT status(QStringLiteral("Generating… %1s").arg(secs));
+                    return;
                 }
-                Q_EMIT status(running ? QStringLiteral("Generating… %1s").arg(secs)
-                                      : QStringLiteral("Waiting in queue (%1 ahead)… %2s").arg(ahead).arg(secs));
+                // queue_pending is ComfyUI's heap, not a sorted list: order by
+                // each item's queue number (item[0]) instead of list position
+                double mine = -1;
+                for (const QJsonValue &item : pendingItems) {
+                    const QJsonArray a = item.toArray();
+                    if (a.at(1).toString() == m_promptId) mine = a.at(0).toDouble();
+                }
+                if (mine < 0) {
+                    // not queued, not running, no history yet: it's just finishing
+                    Q_EMIT status(QStringLiteral("Finishing… %1s").arg(secs));
+                    return;
+                }
+                int ahead = runningItems.size();
+                for (const QJsonValue &item : pendingItems) {
+                    if (item.toArray().at(0).toDouble() < mine) ahead++;
+                }
+                Q_EMIT status(ahead == 0 ? QStringLiteral("Starting… %1s").arg(secs)
+                                         : QStringLiteral("Waiting in queue (%1 ahead)… %2s").arg(ahead).arg(secs));
             }, 10000);
             return;
         }

@@ -28,6 +28,7 @@
 #include <QRegularExpressionValidator>
 #include <QScrollArea>
 #include <QSpinBox>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <KConfigGroup>
@@ -214,6 +215,17 @@ void DhComfyDock::buildUi()
     run->addWidget(m_cancel, 1);
     v->addLayout(run);
 
+    // GPU memory on the ComfyUI machine
+    QHBoxLayout *mem = new QHBoxLayout();
+    m_freeVram = new QPushButton(i18n("Free VRAM"), page);
+    m_freeVram->setMinimumHeight(32);
+    m_freeVram->setToolTip(i18n("Unload models and free GPU memory on the ComfyUI machine.\n"
+                                "If a job is running, it happens after that job."));
+    m_vram = new QLabel(page);
+    mem->addWidget(m_freeVram);
+    mem->addWidget(m_vram, 1);
+    v->addLayout(mem);
+
     m_progress = new QProgressBar(page);
     m_progress->setRange(0, 1000);
     m_progress->setTextVisible(true);
@@ -243,6 +255,7 @@ void DhComfyDock::buildUi()
     connect(m_workflows, QOverload<int>::of(&QComboBox::activated), this, &DhComfyDock::slotWorkflowChosen);
     connect(m_generate, &QPushButton::clicked, this, &DhComfyDock::slotGenerate);
     connect(m_cancel, &QPushButton::clicked, this, &DhComfyDock::slotCancel);
+    connect(m_freeVram, &QPushButton::clicked, this, &DhComfyDock::slotFreeVram);
     for (QCheckBox *c : {m_useSelection, m_fitResult, m_maskResult}) {
         connect(c, &QCheckBox::toggled, this, [this]() {
             KConfigGroup cfg = config();
@@ -279,6 +292,8 @@ void DhComfyDock::setConnected(bool connected)
     m_workflows->setEnabled(connected);
     m_refreshButton->setEnabled(connected);
     updateButtons();
+    if (connected) refreshVram();
+    else m_vram->clear();
 }
 
 void DhComfyDock::updateButtons()
@@ -286,6 +301,7 @@ void DhComfyDock::updateButtons()
     const bool running = m_job->isRunning();
     m_generate->setEnabled(m_connected && !running && m_canvas && !m_api.isEmpty());
     m_cancel->setEnabled(running);
+    m_freeVram->setEnabled(m_connected);
     m_connectButton->setEnabled(!running);
 }
 
@@ -891,12 +907,48 @@ void DhComfyDock::slotCancel()
     updateButtons();
 }
 
+void DhComfyDock::slotFreeVram()
+{
+    m_freeVram->setEnabled(false);
+    m_vram->setText(i18n("Freeing…"));
+    m_client->postJson(QStringLiteral("/free"), QJsonObject {{"unload_models", true}, {"free_memory", true}},
+                       [this](const DhComfy::Reply &r) {
+        updateButtons();
+        if (!r.ok()) {
+            m_vram->setText(i18n("Couldn't free VRAM: %1", r.error));
+            return;
+        }
+        // ComfyUI frees between jobs, so give it a moment before reading back
+        QTimer::singleShot(1500, this, &DhComfyDock::refreshVram);
+        QTimer::singleShot(5000, this, &DhComfyDock::refreshVram);
+    }, 10000);
+}
+
+void DhComfyDock::refreshVram()
+{
+    if (!m_connected) return;
+    m_client->get(QStringLiteral("/system_stats"), QUrlQuery(), [this](const DhComfy::Reply &r) {
+        if (!r.ok()) return;
+        const QJsonObject dev = r.json().object().value("devices").toArray().at(0).toObject();
+        const double total = dev.value("vram_total").toDouble();
+        const double free = dev.value("vram_free").toDouble();
+        if (total <= 0) {
+            m_vram->clear();
+            return;
+        }
+        const double gb = 1024.0 * 1024.0 * 1024.0;
+        m_vram->setText(i18n("VRAM: %1 / %2 GB used",
+                             QString::number((total - free) / gb, 'f', 1), QString::number(total / gb, 'f', 1)));
+    }, 10000);
+}
+
 void DhComfyDock::slotJobFailed(const QString &message)
 {
     m_progress->hide();
     m_preview->hide();
     setStatus(message, message != i18n("Cancelled.") && message != QStringLiteral("Cancelled."));
     updateButtons();
+    refreshVram();
 }
 
 void DhComfyDock::slotJobFinished(const QVector<Result> &results)
@@ -904,6 +956,7 @@ void DhComfyDock::slotJobFinished(const QVector<Result> &results)
     m_progress->hide();
     m_preview->hide();
     updateButtons();
+    refreshVram();
     if (!m_canvas) {
         setStatus(i18n("Finished, but the document was closed."), true);
         return;

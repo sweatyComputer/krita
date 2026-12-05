@@ -52,6 +52,8 @@ private Q_SLOTS:
     void slotWorkflowChosen(int index);
     void slotGenerate();
     void slotCancel();
+    void slotFreeVram();
+    void refreshVram();
     void slotJobFinished(const QVector<DhComfy::Result> &results);
     void slotJobFailed(const QString &message);
 
@@ -111,6 +113,8 @@ private:
     QSpinBox *m_padding {nullptr};
     QPushButton *m_generate {nullptr};
     QPushButton *m_cancel {nullptr};
+    QPushButton *m_freeVram {nullptr};
+    QLabel *m_vram {nullptr};
     QLabel *m_status {nullptr};
     QProgressBar *m_progress {nullptr};
     QLabel *m_preview {nullptr};
